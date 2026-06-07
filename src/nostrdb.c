@@ -9362,6 +9362,15 @@ static int ndb_builder_push_json_tag(struct ndb_builder *builder,
 	return ndb_builder_finalize_tag(builder, pstr);
 }
 
+static int ndb_decode_json_hex_field(const char *json, jsmntok_t *tok,
+				     void *buf, size_t bufsize)
+{
+	if (tok->type != JSMN_STRING || toksize(tok) != (int)(bufsize * 2))
+		return 0;
+
+	return hex_decode(json + tok->start, toksize(tok), buf, bufsize);
+}
+
 // Push a json array into an ndb tag ["p", "abcd..."] -> struct ndb_tag
 static int ndb_builder_tag_from_json_array(struct ndb_json_parser *p,
 					   jsmntok_t *array)
@@ -9895,19 +9904,22 @@ int ndb_parse_json_note_custom(struct ndb_json_parser *parser,
 		if (start[0] == 'p' && jsoneq(json, tok, tok_len, "pubkey")) {
 			// pubkey
 			tok = &parser->toks[i+1];
-			hex_decode(json + tok->start, toksize(tok), hexbuf, sizeof(hexbuf));
+			if (!ndb_decode_json_hex_field(json, tok, hexbuf, 32))
+				return 0;
 			parsed |= NDB_PARSED_PUBKEY;
 			ndb_builder_set_pubkey(&parser->builder, hexbuf);
 		} else if (tok_len == 2 && start[0] == 'i' && start[1] == 'd') {
 			// id
 			tok = &parser->toks[i+1];
-			hex_decode(json + tok->start, toksize(tok), hexbuf, sizeof(hexbuf));
+			if (!ndb_decode_json_hex_field(json, tok, hexbuf, 32))
+				return 0;
 			parsed |= NDB_PARSED_ID;
 			ndb_builder_set_id(&parser->builder, hexbuf);
 		} else if (tok_len == 3 && start[0] == 's' && start[1] == 'i' && start[2] == 'g') {
 			// sig
 			tok = &parser->toks[i+1];
-			hex_decode(json + tok->start, toksize(tok), hexbuf, sizeof(hexbuf));
+			if (!ndb_decode_json_hex_field(json, tok, hexbuf, 64))
+				return 0;
 			parsed |= NDB_PARSED_SIG;
 			ndb_builder_set_sig(&parser->builder, hexbuf);
 		} else if (start[0] == 'k' && jsoneq(json, tok, tok_len, "kind")) {
